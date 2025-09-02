@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <title>Payslip</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    /* (your entire CSS from the template — truncated here for brevity) */
+    :root{
+      --brand:#111827; --ink:#1f2937; --muted:#6b7280; --accent:#0ea5e9;
+      --bg:#ffffff; --panel:#f8fafc; --border:#e5e7eb; --success:#16a34a;
+      --radius:16px; --pad:16px;
+    }
+    @page { size: A4; margin: 18mm; }
+    html, body { background: #f3f4f6; }
+    body{ margin:0; color:var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+      display:flex; align-items:flex-start; justify-content:center; padding:24px; }
+    .sheet{ width:210mm; max-width:100%; background:var(--bg); border:1px solid var(--border); border-radius:20px; box-shadow:0 10px 20px rgba(0,0,0,.06);}
+    .wrap{ padding:28px; }
+    /* rest of CSS exactly as in your template... */
+    /* For brevity in this snippet, use your full CSS block from the original template */
+  </style>
+</head>
+<body>
+  <div style="position:fixed; right:24px; top:24px; z-index:9999">
+    <button id="downloadPdfBtn" style="padding:8px 12px;font-weight:600">Download PDF</button>
+  </div>
+
+  <div class="sheet" id="payslip-sheet">
+    <div class="wrap">
+      <!-- Copy the full body HTML from your template here (header, summary, tables, totals, netpay, footer) -->
+      <!-- I will include the key IDs and earnings/deductions table locations -->
+      <!-- Header -->
+      <div class="header">
+        <div class="brand">
+          <h1 id="company-name">{{CompanyName}}</h1>
+          <p class="sub" id="company-location">{{CompanyLocation}}</p>
+          <div class="accent" aria-hidden="true"></div>
+        </div>
+        <div class="month">
+          <div class="label">Payslip For the Month</div>
+          <div class="value" id="payslip-month">{{PayslipMonth}}</div>
+        </div>
+      </div>
+
+      <div class="section-title">Employee Summary</div>
+      <div class="summary">
+        <div class="tile"><p class="k">Employee Name</p><p class="v" id="emp-name">{{EmployeeName}}</p></div>
+        <div class="tile"><p class="k">Employee ID</p><p class="v" id="emp-id">{{EmployeeID}}</p></div>
+        <div class="tile"><p class="k">Pay Period</p><p class="v" id="pay-period">{{PayPeriod}}</p></div>
+        <div class="tile"><p class="k">Pay Date</p><p class="v" id="pay-date">{{PayDate}}</p></div>
+        <div class="tile"><p class="k">Paid Days</p><p class="v" id="paid-days">{{PaidDays}}</p></div>
+        <div class="tile"><p class="k">LOP Days</p><p class="v" id="lop-days">{{LOPDays}}</p></div>
+        <div class="tile"><p class="k">Remaining leave</p><p class="v" id="remaining-leave">{{RemainingLeave}}</p></div>
+        <div class="tile"><p class="k">Leaves Taken</p><p class="v" id="leaves-taken">{{LeavesTaken}}</p></div>
+        <div class="tile net"><p class="k">Total Net Pay</p><p class="v" id="net-pay">{{CurrencySymbol}}{{NetPay}}</p></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Earnings</h3>
+          <table id="earnings-table">
+            <thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>Deductions</h3>
+          <table id="deductions-table">
+            <thead><tr><th>Description</th><th class="amount">Amount</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="totals">
+        <div class="tot"><p class="k">Gross Earnings</p><p class="v" id="gross-earnings">{{CurrencySymbol}}{{GrossEarnings}}</p></div>
+        <div class="tot"><p class="k">Total Deductions</p><p class="v" id="total-deductions">{{CurrencySymbol}}{{TotalDeductions}}</p></div>
+      </div>
+
+      <div class="netpay">
+        <div class="lhs"><p class="k">Total Net Payable</p><p class="v" id="total-net">{{CurrencySymbol}}{{NetPay}}</p></div>
+        <div class="rhs"><div>Gross Earnings - Total Deductions</div></div>
+      </div>
+
+      <div class="section-title" style="margin-top:16px;">Amount in Words</div>
+      <div class="card" style="padding: var(--pad);">
+        <div id="amount-words">Indian Rupee {{AmountInWords}} Only</div>
+      </div>
+
+      <div class="footer">
+        <div>— This is a system-generated document. —</div>
+        <div id="footer-links"><a href="#" aria-label="Footer Link 1">https://example.com/footer</a></div>
+        <div id="footer-brand">{{CompanyName}}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- include html2pdf bundle -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+
+  <script>
+    // ---------- UTIL: number to words (INR) ----------
+    function numberToWords(num) {
+      // simple Indian number to words for up to crores (works for typical payslips)
+      // returns string like "Twenty Seven Thousand Five Hundred"
+      const a = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+      const b = ['', '', 'Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+      function inWords(n) {
+        if (n < 20) return a[n];
+        if (n < 100) return b[Math.floor(n/10)] + (n%10 ? ' ' + a[n%10] : '');
+        if (n < 1000) return a[Math.floor(n/100)] + ' Hundred' + (n%100 ? ' ' + inWords(n%100) : '');
+        return '';
+      }
+      num = Math.round(Number(String(num).replace(/[, ]+/g,'')));
+      if (!num) return 'Zero';
+      let result = '';
+      if (num >= 10000000) {
+        const cr = Math.floor(num/10000000);
+        result += inWords(cr) + ' Crore ';
+        num = num % 10000000;
+      }
+      if (num >= 100000) {
+        const l = Math.floor(num/100000);
+        result += inWords(l) + ' Lakh ';
+        num = num % 100000;
+      }
+      if (num >= 1000) {
+        const th = Math.floor(num/1000);
+        result += inWords(th) + ' Thousand ';
+        num = num % 1000;
+      }
+      if (num > 0) result += inWords(num);
+      return result.trim();
+    }
+
+    // ---------- Fill dynamic rows ----------
+    function populateRows(tableSelector, rows) {
+      const tbody = document.querySelector(tableSelector + ' tbody');
+      tbody.innerHTML = '';
+      rows.forEach(r => {
+        const tr = document.createElement('tr');
+        const tdDesc = document.createElement('td');
+        tdDesc.textContent = r.description;
+        const tdAmt = document.createElement('td');
+        tdAmt.className = 'amount';
+        tdAmt.textContent = (r.currency || '₹') + r.amount;
+        tr.appendChild(tdDesc); tr.appendChild(tdAmt);
+        tbody.appendChild(tr);
+      });
+    }
+
+    // ---------- Seed/demo or fetch real data ----------
+    async function loadPayslip() {
+      // If you have an API, fetch it:
+      // const resp = await fetch('/api/payslip/employee/ZIC006'); const data = await resp.json();
+
+      // For demo — replace with real fetch
+      const data = {
+        CompanyName: "Zynith IT Solutions",
+        CompanyLocation: "Chennai, India",
+        PayslipMonth: "July 2025",
+        EmployeeName: "Mathana K",
+        EmployeeID: "ZIC006",
+        PayPeriod: "July 2025",
+        PayDate: "01/08/2025",
+        PaidDays: "30",
+        LOPDays: "0",
+        RemainingLeave: "12",
+        LeavesTaken: "0",
+        CurrencySymbol: "₹",
+        earnings: [
+          {description: "Basic", amount: "13,750.00"},
+          {description: "House Rent Allowance", amount: "5,500.00"},
+          {description: "Special Allowance", amount: "8,250.00"}
+        ],
+        deductions: [
+          {description: "Income Tax", amount: "0.00"},
+          {description: "Provident Fund", amount: "0.00"}
+        ],
+        GrossEarnings: "27,500.00",
+        TotalDeductions: "0.00",
+        NetPay: "27,500.00"
+      };
+
+      // Insert simple fields
+      document.getElementById('company-name').textContent = data.CompanyName;
+      document.getElementById('company-location').textContent = data.CompanyLocation;
+      document.getElementById('payslip-month').textContent = data.PayslipMonth;
+      document.getElementById('emp-name').textContent = data.EmployeeName;
+      document.getElementById('emp-id').textContent = data.EmployeeID;
+      document.getElementById('pay-period').textContent = data.PayPeriod;
+      document.getElementById('pay-date').textContent = data.PayDate;
+      document.getElementById('paid-days').textContent = data.PaidDays;
+      document.getElementById('lop-days').textContent = data.LOPDays;
+      document.getElementById('remaining-leave').textContent = data.RemainingLeave;
+      document.getElementById('leaves-taken').textContent = data.LeavesTaken;
+      document.getElementById('gross-earnings').textContent = data.CurrencySymbol + data.GrossEarnings;
+      document.getElementById('total-deductions').textContent = data.CurrencySymbol + data.TotalDeductions;
+      document.getElementById('net-pay').textContent = data.CurrencySymbol + data.NetPay;
+      document.getElementById('total-net').textContent = data.CurrencySymbol + data.NetPay;
+      document.getElementById('amount-words').textContent = 'Indian Rupee ' + numberToWords(data.NetPay) + ' Only';
+      document.getElementById('footer-brand').textContent = data.CompanyName;
+
+      // dynamic rows
+      populateRows('#earnings-table', data.earnings);
+      populateRows('#deductions-table', data.deductions);
+    }
+
+    // ---------- PDF download using html2pdf ----------
+    document.getElementById('downloadPdfBtn').addEventListener('click', async () => {
+      const element = document.getElementById('payslip-sheet');
+
+      // Options: A4, portrait, margin, filename
+      const opt = {
+        margin:       10,
+        filename:     (document.getElementById('emp-id').textContent || 'payslip') + '_' + (document.getElementById('payslip-month').textContent || '') + '.pdf',
+        image:        { type: 'jpeg', quality: 0.98 },
+        html2canvas:  { scale: 2, useCORS: true, scrollY: 0 },
+        jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+
+      // If you want to temporarily hide the download button from the PDF
+      const btn = document.getElementById('downloadPdfBtn');
+      btn.style.visibility = 'hidden';
+      await html2pdf().set(opt).from(element).save()
+        .catch(err => console.error(err))
+        .finally(()=> btn.style.visibility = 'visible');
+    });
+
+    // initialize
+    loadPayslip().catch(console.error);
+  </script>
+</body>
+</html>
